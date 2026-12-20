@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Заказ сервера</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#0e0f12;--card:#181a1f;--line:#2a2d35;--text:#f1f2f4;--muted:#8c919c;--ok:#3fb56a;--bad:#d94f4f}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding:20px 16px calc(20px + env(safe-area-inset-bottom));min-height:100vh}
+main{max-width:480px;margin:0 auto}
+h1{font-size:26px;line-height:1.15;margin:0 0 6px;letter-spacing:-.01em}
+p{margin:0 0 16px;color:var(--muted)}
+.bar{display:flex;gap:4px;margin:0 0 22px}
+.bar i{flex:1;height:3px;border-radius:2px;background:var(--line)}
+.bar i.on{background:var(--ok)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:16px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0}
+.row+.row{border-top:1px solid var(--line)}
+.row b{font-weight:600;text-align:right;word-break:break-all}
+.row span{color:var(--muted)}
+label{display:block;font-weight:600;margin-bottom:8px}
+input{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;color:var(--text);
+  font:inherit;font-size:18px;padding:14px;outline:none}
+input:focus-visible{border-color:var(--ok)}
+.hint{font-size:14px;color:var(--muted);margin:8px 0 0}
+.err{color:var(--bad);font-size:14px;margin:10px 0 0;min-height:20px}
+.btns{display:flex;gap:10px;margin-top:18px}
+button{flex:1;font:inherit;font-weight:600;border:0;border-radius:12px;padding:15px;cursor:pointer;color:#fff;background:var(--ok)}
+button.sec{background:var(--card);border:1px solid var(--line);color:var(--text)}
+button.bad{background:var(--bad)}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.port{font-size:40px;font-weight:700;letter-spacing:.02em;margin:4px 0 0}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const tg = window.Telegram.WebApp;
+tg.ready(); tg.expand();
+const app = document.getElementById('app');
+const q = new URLSearchParams(location.search);
+const S = { step: 0, port: parseInt(q.get('port')) || null, price: parseInt(q.get('price')) || 300,
+  nickname: '', money: '', bc: '', error: '' };
+const STEPS = 5;
+
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === 'class') n.className = v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v);
+  }
+  for (const k of kids) n.append(k);
+  return n;
+}
+const fmt = x => Number(x).toLocaleString('ru-RU');
+function bar() { const b = el('div', {class: 'bar'}); for (let i = 0; i < STEPS; i++) b.append(el('i', {class: i <= S.step ? 'on' : ''})); return b; }
+function row(k, v) { return el('div', {class: 'row'}, el('span', {}, k), el('b', {}, String(v))); }
+
+function field(label, id, value, hint, mode) {
+  const inp = el('input', { id, value, inputmode: mode || 'text', autocomplete: 'off', autocapitalize: 'off' });
+  return [el('label', {for: id}, label), inp, el('div', {class: 'hint'}, hint), el('div', {class: 'err'}, S.error), inp];
+}
+
+function nav(back, nextText, onNext) {
+  const b = el('div', {class: 'btns'});
+  if (back) b.append(el('button', {class: 'sec', onclick: () => { S.error = ''; S.step--; render(); }}, 'Назад'));
+  b.append(el('button', {onclick: onNext}, nextText));
+  return b;
+}
+
+function render() {
+  app.replaceChildren(bar());
+
+  if (S.step === 0) {
+    app.append(el('h1', {}, 'Твой порт'), el('p', {}, 'Он закреплён за тобой на 30 минут.'),
+      el('div', {class: 'card'}, el('div', {class: 'port'}, String(S.port))),
+      nav(false, 'Продолжить', () => { S.step = 1; render(); }));
+  }
+  else if (S.step === 1) {
+    const [l, i, h, e, inp] = field('Твой никнейм', 'v', S.nickname, 'Для выдачи владельца. Латиница, цифры и _ (3–24).');
+    app.append(el('h1', {}, 'Никнейм'), l, i, h, e, nav(true, 'Далее', () => {
+      const v = inp.value.trim();
+      S.nickname = v;
+      if (!/^[A-Za-z0-9_]{3,24}$/.test(v)) { S.error = 'Только латиница, цифры и _, от 3 до 24 символов'; return render(); }
+      S.error = ''; S.step = 2; render();
+    }));
+  }
+  else if (S.step === 2) {
+    const [l, i, h, e, inp] = field('Сколько денег выдать игроку при начале игры?', 'v', S.money, 'Например: 5000000', 'numeric');
+    app.append(el('h1', {}, 'Деньги'), l, i, h, e, nav(true, 'Далее', () => {
+      const v = inp.value.replace(/\s/g, '');
+      S.money = v;
+      if (!/^\d{1,10}$/.test(v) || +v > 2000000000) { S.error = 'Введи число от 0 до 2 000 000 000'; return render(); }
+      S.error = ''; S.step = 3; render();
+    }));
+  }
+  else if (S.step === 3) {
+    const [l, i, h, e, inp] = field('Сколько BC выдать?', 'v', S.bc, 'Например: 2500', 'numeric');
+    app.append(el('h1', {}, 'BC'), l, i, h, e, nav(true, 'Далее', () => {
+      const v = inp.value.replace(/\s/g, '');
+      S.bc = v;
+      if (!/^\d{1,7}$/.test(v) || +v > 1000000) { S.error = 'Введи число от 0 до 1 000 000'; return render(); }
+      S.error = ''; S.step = 4; render();
+    }));
+  }
+  else {
+    app.append(el('h1', {}, 'Вы готовы?'),
+      el('p', {}, 'Проверь данные. После «Да» бот пришлёт счёт на ' + S.price + ' ⭐.'),
+      el('div', {class: 'card'}, row('Порт', S.port), row('Никнейм', S.nickname), row('Деньги', fmt(S.money)), row('BC', fmt(S.bc)), row('К оплате', S.price + ' ⭐')),
+      el('div', {class: 'btns'},
+        el('button', {class: 'bad', onclick: () => { S.error = ''; S.step = 1; render(); }}, 'Нет'),
+        el('button', {onclick: submit}, 'Да')));
+  }
+  const f = document.getElementById('v'); if (f) f.focus();
+}
+
+function submit() {
+  tg.sendData(JSON.stringify({ port: S.port, nickname: S.nickname, money: +S.money, bc: +S.bc }));
+}
+
+if (!S.port || !tg.initData) {
+  app.append(el('h1', {}, 'Открой через бота'),
+    el('p', {}, 'Нажми кнопку «Открыть мастер» в чате с ботом.'));
+} else {
+  render();
+}
+</script>
+</body>
+</html>
+ 
